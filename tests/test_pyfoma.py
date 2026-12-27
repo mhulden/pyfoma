@@ -123,6 +123,42 @@ class TestFST(unittest.TestCase):
         f3 = FST.regex("'''")
         self.assertEqual(f3.alphabet, {"'"})
 
+    def test_named_arguments_whitespace(self):
+        calls = []
+
+        def capture(*fsts, **flags):
+            calls.append((len(fsts), flags))
+            return fsts[0]
+
+        cases = [
+            ("$^capture(abc, cat=meow, dog=woof)", 1, {"cat": "meow", "dog": "woof"}),
+            ("$^capture(abc,\ncat=meow, dog=woof)", 1, {"cat": "meow", "dog": "woof"}),
+            ("$^capture(abc,\ncat=meow,\ndog=woof)", 1, {"cat": "meow", "dog": "woof"}),
+            ("$^capture(abc, cat=meow,\ndog=woof)", 1, {"cat": "meow", "dog": "woof"}),
+            ("$^capture(\n    abc,\n    cat = meow,\n    dog = woof\n)", 1, {"cat": "meow", "dog": "woof"}),
+            ("$^capture(abc,\r\n    cat=meow,\r\n    dog=woof\r\n)", 1, {"cat": "meow", "dog": "woof"}),
+            ("$^capture(abc,\tcat=meow,\t\tdog=woof)", 1, {"cat": "meow", "dog": "woof"}),
+            ("$^capture(abc, cat\t=\tmeow, dog\n=\nwoof)", 1, {"cat": "meow", "dog": "woof"}),
+            ("$^capture(abc,\n   dim = -1,\n   step = + 2,\n   offset =\t-\t3)", 1, {"dim": "-1", "step": "+2", "offset": "-3"}),
+            ("$^capture(abc, def,\n    dir = backward,\n    rightmost = True\n)", 2, {"dir": "backward", "rightmost": "True"}),
+        ]
+
+        for expr, expected_pos, expected_flags in cases:
+            calls.clear()
+            FST.re(expr, functions={capture})
+            self.assertEqual(calls, [(expected_pos, expected_flags)], msg=f"Failed for {expr!r}")
+
+        # Verify built-in function with multiline named arguments
+        f_multi = FST.re(
+            "$^rewrite(\n    (ab|ba|aba):x,\n    longest = True,\n    leftmost = True\n)"
+        )
+        self.assertEqual(set(f_multi.generate("aba")), {"x"})
+
+        # Verify built-in project with signed numeric named argument across whitespace
+        f_proj = FST.re("$^project(a:b,\n\tdim = - 1)")
+        self.assertEqual(set(f_proj.generate("b")), {"b"})
+        self.assertEqual(list(f_proj.generate("a")), [])
+
     def test_literal_period_symbol(self):
         f_lit_esc = FST.regex(r"\.")
         f_lit_q = FST.regex("'.'")

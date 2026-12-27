@@ -216,9 +216,9 @@ class RegexParse:
         # prematch (skip this), groupname, core regex (capture this), postmatch (skip)
         token_regexes = [
             (r"\\", 'ESCAPED', r".", r""),  # Esc'd sym
-            (r", *", 'PARAM', r"\w+ *= *[+-]? *\w+", r""),  # Parameter
+            (r",\s*", 'PARAM', r"\w+\s*=\s*[+-]?\s*\w+", r""),  # Parameter
             (r"'", 'QUOTED', r"'|(\\'|[^'])*", r"'"),  # Quoted sym
-            (r"", 'SKIPWS', r"[ \t]+", r""),  # Skip ws
+            (r"", 'SKIPWS', r"[ \t\r]+", r""),  # Skip ws
             (r"", 'SHORTOP', r"(:\?|[|\-&*+()?:@,/_~])", r""),  # main ops
             (r"\$\^", 'FUNC', r"\w+", r"(?=\s*\()"),  # Functions
             (r"\$", 'VARIABLE', r"\w+", r""),  # Variables
@@ -251,10 +251,13 @@ class RegexParse:
             elif op == 'SHORTOP':
                 op = self.shortops[value]
             elif op == 'PARAM':
-                value = value.replace(" ", "").split('=')
+                value = pyre.sub(r"\s+", "", value).split('=')
             elif op == 'SYMBOL' and value == "'":
                 self._error_report(SyntaxError, "Unterminated or stray single quote.", line_num, column)
             res.append((op, value, line_num, column))
+            if '\n' in mo.group(0):
+                line_num += mo.group(0).count('\n')
+                line_start = mo.start() + mo.group(0).rfind('\n') + 1
         return res
 
     def _insert_invisibles(self, tokens: list) -> list:
